@@ -147,12 +147,16 @@
     font-size:0.72rem; font-weight:600; color:var(--ink-soft); text-transform:uppercase;
     letter-spacing:0.04em; display:block; margin-bottom:5px;
   }
-  input[type="time"], textarea{
+  input[type="time"], input[type="number"], textarea{
     width:100%; background:var(--bg); border:1px solid var(--line); border-radius:10px;
     padding:9px 11px; font-family:'Work Sans', sans-serif; font-size:0.9rem; color:var(--ink);
   }
-  input[type="time"]{ font-family:'IBM Plex Mono', monospace; font-variant-numeric:tabular-nums; }
+  input[type="time"], input[type="number"]{ font-family:'IBM Plex Mono', monospace; font-variant-numeric:tabular-nums; }
   textarea{ resize:vertical; min-height:56px; line-height:1.4; font-size:0.92rem; }
+  .entry .cost{
+    display:inline-block; margin-top:4px; font-size:0.78rem; font-weight:700; color:var(--gold);
+    background:var(--gold-soft); border-radius:999px; padding:2px 9px;
+  }
 
   .chips{ display:flex; flex-wrap:wrap; gap:7px; }
   .chip{
@@ -312,6 +316,11 @@
       <textarea id="detail-input" placeholder="Qué comiste..." required></textarea>
     </div>
 
+    <div style="width:140px">
+      <label class="field-label" for="cost-input">Costo (opcional)</label>
+      <input type="number" id="cost-input" min="0" step="0.01" inputmode="decimal" placeholder="$">
+    </div>
+
     <div class="photo-actions" id="photo-actions">
       <button type="button" class="photo-btn" id="camera-btn">📷 Usar cámara</button>
       <button type="button" class="photo-btn" id="gallery-btn">🖼️ Elegir de galería</button>
@@ -386,6 +395,7 @@
   var setupBanner = document.getElementById('setup-banner');
   var timeInput = document.getElementById('time-input');
   var detailInput = document.getElementById('detail-input');
+  var costInput = document.getElementById('cost-input');
   var addBtn = document.getElementById('add-btn');
   var chips = document.querySelectorAll('.chip');
   var photoInput = document.getElementById('photo-input');
@@ -454,6 +464,10 @@
     return map[meal] || '🍴';
   }
 
+  function fmtMoney(n){
+    return '$' + Number(n).toLocaleString('es-AR', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  }
+
   function render(){
     entriesEl.innerHTML = '';
     if (entries.length === 0){
@@ -465,10 +479,12 @@
         card.className = 'entry';
         card.dataset.id = e.id;
         var photoHtml = e.photoUrl ? '<img class="thumb" src="' + e.photoUrl + '" alt="Foto">' : '';
+        var hasCost = (e.cost !== null && e.cost !== undefined && e.cost !== '');
+        var costHtml = hasCost ? '<span class="cost">' + fmtMoney(e.cost) + '</span>' : '';
         card.innerHTML =
           '<div class="time">' + e.time + '</div>' +
           photoHtml +
-          '<div class="body"><span class="badge">' + mealIcon(e.meal) + ' ' + e.meal + '</span><div class="detail"></div></div>' +
+          '<div class="body"><span class="badge">' + mealIcon(e.meal) + ' ' + e.meal + '</span><div class="detail"></div>' + costHtml + '</div>' +
           '<div class="actions">' +
             '<button type="button" class="edit-entry" aria-label="Editar comida">✏️</button>' +
             '<button type="button" class="del" aria-label="Borrar comida">✕</button>' +
@@ -605,12 +621,18 @@
           '<label class="field-label" for="edit-detail">Detalle</label>' +
           '<textarea id="edit-detail"></textarea>' +
         '</div>' +
+        '<div>' +
+          '<label class="field-label" for="edit-cost">Costo (opcional)</label>' +
+          '<input type="number" id="edit-cost" min="0" step="0.01" inputmode="decimal" placeholder="$">' +
+        '</div>' +
       '</div>' +
       '<div class="modal-actions">' +
         '<button type="button" id="cancel-edit-btn">Cancelar</button>' +
         '<button type="button" class="confirm" id="save-edit-btn">Guardar cambios</button>' +
       '</div>';
     document.getElementById('edit-detail').value = entry.detail;
+    var editCostEl = document.getElementById('edit-cost');
+    editCostEl.value = (entry.cost !== null && entry.cost !== undefined && entry.cost !== '') ? entry.cost : '';
     overlay.hidden = false;
     document.getElementById('cancel-edit-btn').addEventListener('click', closeModal);
     document.getElementById('save-edit-btn').addEventListener('click', function(){ saveEdit(entry.id); });
@@ -620,11 +642,13 @@
     var time = document.getElementById('edit-time').value;
     var meal = document.getElementById('edit-meal').value;
     var detail = document.getElementById('edit-detail').value.trim();
+    var costRaw = document.getElementById('edit-cost').value.trim();
+    var cost = costRaw === '' ? null : Number(costRaw);
     if (!time || !meal || !detail) return;
 
     function applyLocal(){
       entries = entries.map(function(e){
-        return e.id === id ? Object.assign({}, e, { time: time, meal: meal, detail: detail }) : e;
+        return e.id === id ? Object.assign({}, e, { time: time, meal: meal, detail: detail, cost: cost }) : e;
       });
       entries.sort(function(a,b){ return String(a.time).localeCompare(String(b.time)); });
       closeModal();
@@ -634,7 +658,7 @@
     if (DEMO_MODE){ applyLocal(); return; }
 
     setStatus('Guardando cambios...');
-    apiPost('updateEntry', { id: id, time: time, meal: meal, detail: detail }).then(function(res){
+    apiPost('updateEntry', { id: id, time: time, meal: meal, detail: detail, cost: cost === null ? '' : cost }).then(function(res){
       if (res.ok){ applyLocal(); setStatus(''); }
       else setStatus('No se pudo guardar el cambio: ' + res.error, true);
     }).catch(function(){ setStatus('No se pudo guardar (sin conexión).', true); });
@@ -754,14 +778,19 @@
     ev.preventDefault();
     if (!selectedMeal || !detailInput.value.trim()) return;
 
+    var costRaw = costInput.value.trim();
+    var costVal = costRaw === '' ? null : Number(costRaw);
+
     var newEntry = {
       time: timeInput.value,
       meal: selectedMeal,
-      detail: detailInput.value.trim()
+      detail: detailInput.value.trim(),
+      cost: costVal
     };
 
     function resetForm(){
       detailInput.value = '';
+      costInput.value = '';
       chips.forEach(function(c){ c.classList.remove('selected'); });
       selectedMeal = null;
       pendingPhoto = null;
@@ -789,6 +818,7 @@
       time: newEntry.time,
       meal: newEntry.meal,
       detail: newEntry.detail,
+      cost: costVal === null ? '' : costVal,
       photoBase64: photoBase64,
       photoMime: 'image/jpeg'
     }).then(function(res){
