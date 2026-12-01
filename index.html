@@ -276,6 +276,25 @@
     border-radius:50%; margin:4px auto 14px; animation:spin 0.7s linear infinite;
   }
   @keyframes spin{ to{ transform:rotate(360deg); } }
+
+  /* ---- "¿Quién sos?" (selector de usuario, sin contraseña) ---- */
+  .user-overlay{
+    position:fixed; inset:0; background:var(--bg); z-index:30; display:flex;
+    align-items:center; justify-content:center; padding:24px;
+  }
+  .user-card{ max-width:340px; width:100%; text-align:center; }
+  .user-card .mark{ font-size:2.4rem; margin-bottom:6px; }
+  .user-card h2{ font-family:'Sora', sans-serif; font-size:1.3rem; margin:0 0 6px 0; }
+  .user-card p{ color:var(--ink-soft); font-size:0.88rem; margin:0 0 20px 0; }
+  .user-list{ display:flex; flex-direction:column; gap:10px; }
+  .user-btn{
+    background:var(--surface); border:1px solid var(--line); border-radius:13px; padding:14px;
+    font-size:1rem; font-weight:700; color:var(--ink); cursor:pointer; box-shadow:var(--shadow);
+    font-family:'Work Sans', sans-serif;
+  }
+  .user-btn:hover{ border-color:var(--accent); color:var(--accent); }
+  .user-row{ display:flex; align-items:center; gap:10px; margin-top:2px; }
+  .user-pill{ font-size:0.82rem; font-weight:600; color:var(--ink-soft); }
 </style>
 </head>
 <body>
@@ -283,6 +302,10 @@
 <div class="app">
   <div class="header">
     <div class="brand"><span class="mark">🥗</span><h1>Registro Comidas</h1></div>
+    <div class="user-row" id="user-row" hidden>
+      <span class="user-pill" id="user-pill">👤 —</span>
+      <button type="button" class="date-link" id="switch-user-btn">Cambiar</button>
+    </div>
     <div class="subrow">
       <span class="subdate" id="date-text">—</span>
       <span class="count-pill" id="count-pill">0 cargadas</span>
@@ -363,6 +386,15 @@
   </div>
 </div>
 
+<div class="user-overlay" id="user-overlay" hidden>
+  <div class="user-card">
+    <div class="mark">🥗</div>
+    <h2>¿Quién sos?</h2>
+    <p>Elegí tu nombre para cargar tus propias comidas. No hace falta contraseña — el celular lo va a recordar.</p>
+    <div class="user-list" id="user-list"></div>
+  </div>
+</div>
+
 <script>
 (function(){
 
@@ -373,8 +405,19 @@
     SCRIPT_URL: 'https://script.google.com/macros/s/AKfycbwvDmroNOuryZ538Q5QnY27j7LWLUaholhWYY6UXthANC5sRCWvpWoUVdVFnQmUl9h6Yw/exec',
     TOKEN: 'FAWZ4PweYPeatg_M7VEMZxUX'
   };
-  var DEST_EMAIL = 'hernangramirez79@gmail.com';
   var DEMO_MODE = !CONFIG.SCRIPT_URL;
+
+  // Usuarios de la app: sin contraseña, cada uno elige su nombre de esta lista fija
+  // (se recuerda en ese celular). El mail semanal de cada uno sale a su propia casilla.
+  // Si agregás o sacás gente, tiene que coincidir con la lista USUARIOS de Code.gs.
+  var USUARIOS = [
+    { nombre: 'Hernán', email: 'hernangramirez79@gmail.com' },
+    { nombre: 'Cynthia', email: 'cynthiahenkin@hotmail.com' }
+  ];
+  function usuarioEmail(nombre){
+    var u = USUARIOS.filter(function(x){ return x.nombre === nombre; })[0];
+    return u ? u.email : '';
+  }
 
   var MEAL_ORDER = ['Desayuno','Colación Mañana','Almuerzo','Colación Tarde','Merienda','Cena','Otro'];
 
@@ -419,6 +462,46 @@
   var changeDateBtn = document.getElementById('change-date-btn');
   var datePicker = document.getElementById('date-picker');
   var backTodayBtn = document.getElementById('back-today-btn');
+  var userOverlay = document.getElementById('user-overlay');
+  var userList = document.getElementById('user-list');
+  var userRow = document.getElementById('user-row');
+  var userPill = document.getElementById('user-pill');
+  var switchUserBtn = document.getElementById('switch-user-btn');
+
+  // ---- ¿quién sos? (sin contraseña, se recuerda en este celular) ----
+  var currentUsuario = null;
+  try { currentUsuario = localStorage.getItem('rc_usuario'); } catch(e){ currentUsuario = null; }
+  if (!USUARIOS.some(function(u){ return u.nombre === currentUsuario; })) currentUsuario = null;
+
+  function renderUserPicker(){
+    userList.innerHTML = '';
+    USUARIOS.forEach(function(u){
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'user-btn';
+      btn.textContent = u.nombre;
+      btn.addEventListener('click', function(){ selectUsuario(u.nombre); });
+      userList.appendChild(btn);
+    });
+  }
+
+  function updateUserPill(){
+    userRow.hidden = !currentUsuario;
+    userPill.textContent = '👤 ' + (currentUsuario || '');
+  }
+
+  function selectUsuario(nombre){
+    currentUsuario = nombre;
+    try { localStorage.setItem('rc_usuario', nombre); } catch(e){}
+    userOverlay.hidden = true;
+    updateUserPill();
+    loadDate(viewingDate);
+  }
+
+  switchUserBtn.addEventListener('click', function(){
+    renderUserPicker();
+    userOverlay.hidden = false;
+  });
 
   // ---- ver / editar otro día ----
   var viewingDate = todayISO;
@@ -576,8 +659,9 @@
 
   function loadDate(date){
     if (DEMO_MODE){ render(); return; }
+    if (!currentUsuario) return; // todavía no eligió quién es
     setStatus('Cargando...');
-    apiGet('getEntries', { date: date }).then(function(res){
+    apiGet('getEntries', { date: date, usuario: currentUsuario }).then(function(res){
       if (date !== viewingDate) return; // el usuario ya cambió de día mientras esto cargaba
       if (res.ok){
         entries = res.entries || [];
@@ -830,6 +914,7 @@
       meal: newEntry.meal,
       detail: newEntry.detail,
       cost: costVal === null ? '' : costVal,
+      usuario: currentUsuario,
       photoBase64: photoBase64,
       photoMime: 'image/jpeg'
     }).then(function(res){
@@ -886,7 +971,7 @@
     modalContent.innerHTML =
       '<div class="icon">📬</div>' +
       '<h2>¿Cerrar la carga semanal?</h2>' +
-      '<p>Se va a armar y enviar un mail con todo lo que todavía no se envió (de todos los días pendientes) a <strong>' + DEST_EMAIL + '</strong>.</p>' +
+      '<p>Se va a armar y enviar un mail con todo lo que ' + currentUsuario + ' todavía no envió (de todos los días pendientes) a <strong>' + usuarioEmail(currentUsuario) + '</strong>.</p>' +
       '<div class="modal-actions">' +
         '<button type="button" id="cancel-week-btn">Cancelar</button>' +
         '<button type="button" class="confirm" id="confirm-week-btn">Sí, enviar</button>' +
@@ -919,13 +1004,13 @@
     }
 
     if (DEMO_MODE){
-      setTimeout(function(){ success('Mail enviado a <strong>' + DEST_EMAIL + '</strong> con el registro pendiente.'); }, 1000);
+      setTimeout(function(){ success('Mail enviado a <strong>' + usuarioEmail(currentUsuario) + '</strong> con el registro pendiente.'); }, 1000);
       return;
     }
-    apiPost('finCargaSemanal', {}).then(function(res){
+    apiPost('finCargaSemanal', { usuario: currentUsuario }).then(function(res){
       if (res.ok){
         var rango = res.desde === res.hasta ? res.desde : (res.desde + ' al ' + res.hasta);
-        success('Mail enviado a <strong>' + DEST_EMAIL + '</strong> con ' + res.count + ' comida(s), del ' + rango + '.');
+        success('Mail enviado a <strong>' + (res.email || usuarioEmail(currentUsuario)) + '</strong> con ' + res.count + ' comida(s), del ' + rango + '.');
       } else {
         failure(res.error || 'Error desconocido.');
       }
@@ -936,7 +1021,14 @@
   document.getElementById('finish-day-btn').addEventListener('click', showDayConfirm);
   document.getElementById('finish-week-btn').addEventListener('click', showWeekConfirm);
 
-  loadDate(viewingDate);
+  // ---- arranque: si ya sabemos quién es, vamos directo; si no, preguntamos ----
+  updateUserPill();
+  if (currentUsuario){
+    loadDate(viewingDate);
+  } else {
+    renderUserPicker();
+    userOverlay.hidden = false;
+  }
 })();
 </script>
 </body>
