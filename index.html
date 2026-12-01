@@ -15,6 +15,16 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Comidas">
+
+<!-- OneSignal: push del recordatorio de agua (por ahora, solo Android). La REST API Key
+     (secreta) vive únicamente en Code.gs — acá solo va el App ID, que es público. -->
+<script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
+<script>
+  window.OneSignalDeferred = window.OneSignalDeferred || [];
+  OneSignalDeferred.push(function(OneSignal){
+    OneSignal.init({ appId: '738499c0-76df-4e71-bc3c-f7bb50edcd61' });
+  });
+</script>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Work+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap');
 
@@ -30,6 +40,8 @@
     --gold-soft:#F5E7D2;
     --danger:#C25B45;
     --danger-soft:#F6E4DE;
+    --water:#3A7CC6;
+    --water-soft:#DCEBFA;
     --line:#DEE6DF;
     --success:#2F7A5B;
     --success-soft:#E1EFE6;
@@ -48,6 +60,8 @@
       --gold-soft:#3A2F1C;
       --danger:#E08A73;
       --danger-soft:#3A2620;
+      --water:#6FA8E0;
+      --water-soft:#1E3047;
       --line:#2B352E;
       --success:#5FBE93;
       --success-soft:#203A2B;
@@ -58,6 +72,7 @@
     --bg:#141A16; --surface:#1D251F; --ink:#EDF3EE; --ink-soft:#9DAEA3;
     --accent:#5FBE93; --accent-ink:#0E1F16; --accent-soft:#203A2B;
     --gold:#E0AE68; --gold-soft:#3A2F1C; --danger:#E08A73; --danger-soft:#3A2620;
+    --water:#6FA8E0; --water-soft:#1E3047;
     --line:#2B352E; --success:#5FBE93; --success-soft:#203A2B;
     --shadow: 0 1px 2px rgba(0,0,0,0.3), 0 8px 24px -12px rgba(0,0,0,0.5);
   }
@@ -295,6 +310,47 @@
   .user-btn:hover{ border-color:var(--accent); color:var(--accent); }
   .user-row{ display:flex; align-items:center; gap:10px; margin-top:2px; }
   .user-pill{ font-size:0.82rem; font-weight:600; color:var(--ink-soft); }
+
+  /* ---- 💧 Agua del día (sin objetivo fijo, solo acumulado) ---- */
+  .water-card{
+    background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:14px 16px;
+    margin-top:14px; box-shadow:var(--shadow);
+  }
+  .water-head{ display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; }
+  .water-label{ font-family:'Sora', sans-serif; font-weight:700; font-size:0.96rem; }
+  .water-total{ font-family:'IBM Plex Mono', monospace; font-weight:600; font-size:1.05rem; color:var(--water); font-variant-numeric:tabular-nums; }
+  .water-chips{ display:flex; flex-wrap:wrap; gap:7px; margin-bottom:8px; }
+  .water-chip{
+    border:1px solid var(--line); background:var(--water-soft); color:var(--water); border-radius:999px;
+    padding:6px 12px; font-size:0.82rem; font-weight:600; cursor:pointer; font-family:'Work Sans', sans-serif;
+  }
+  .water-chip:hover{ filter:brightness(0.97); }
+  .water-chip-custom{ background:var(--bg); color:var(--ink-soft); border-color:var(--line); }
+  .water-custom-row{ display:flex; gap:8px; margin-bottom:8px; }
+  .water-custom-row input{
+    flex:1; background:var(--bg); border:1px solid var(--line); border-radius:10px;
+    padding:8px 10px; font-family:'IBM Plex Mono', monospace; font-size:0.9rem; color:var(--ink);
+  }
+  .water-custom-row button{
+    background:var(--ink); color:var(--bg); border:none; border-radius:10px; padding:8px 14px;
+    font-size:0.86rem; font-weight:700; cursor:pointer; font-family:'Work Sans', sans-serif;
+  }
+  .water-log{ border-top:1px dashed var(--line); padding-top:8px; display:flex; flex-direction:column; gap:4px; }
+  .water-log-row{ display:flex; align-items:center; gap:8px; font-size:0.8rem; color:var(--ink-soft); }
+  .water-log-time{ font-family:'IBM Plex Mono', monospace; font-variant-numeric:tabular-nums; }
+  .water-log-ml{ color:var(--water); font-weight:600; font-family:'IBM Plex Mono', monospace; }
+  .water-del{
+    margin-left:auto; background:none; border:none; color:var(--ink-soft); font-size:0.85rem;
+    cursor:pointer; padding:2px 4px; border-radius:6px;
+  }
+  .water-del:hover{ color:var(--danger); background:var(--danger-soft); }
+  .water-empty{ color:var(--ink-soft); font-size:0.82rem; margin:0; text-align:center; padding:4px 0; }
+  .water-notif-btn{
+    display:block; width:100%; margin-top:10px; padding-top:8px; border-top:1px dashed var(--line);
+    background:none; border-left:none; border-right:none; border-bottom:none; color:var(--water);
+    font-size:0.78rem; font-weight:600; cursor:pointer; text-align:center; font-family:'Work Sans', sans-serif;
+  }
+  .water-notif-btn:disabled{ color:var(--ink-soft); cursor:default; }
 </style>
 </head>
 <body>
@@ -317,6 +373,25 @@
     </div>
     <div class="setup-banner" id="setup-banner" hidden></div>
     <div class="status-line" id="status-line"></div>
+  </div>
+
+  <div class="water-card" id="water-card">
+    <div class="water-head">
+      <span class="water-label">💧 Agua de hoy</span>
+      <span class="water-total" id="water-total">0 ml</span>
+    </div>
+    <div class="water-chips">
+      <button type="button" class="water-chip" data-ml="200">🥛 +200 ml</button>
+      <button type="button" class="water-chip" data-ml="330">🥤 +330 ml</button>
+      <button type="button" class="water-chip" data-ml="500">🍶 +500 ml</button>
+      <button type="button" class="water-chip water-chip-custom" id="water-custom-btn">✏️ Otra cantidad</button>
+    </div>
+    <div class="water-custom-row" id="water-custom-row" hidden>
+      <input type="number" id="water-custom-input" min="1" step="1" inputmode="numeric" placeholder="ml">
+      <button type="button" id="water-custom-add">Agregar</button>
+    </div>
+    <div class="water-log" id="water-log"></div>
+    <button type="button" class="water-notif-btn" id="water-notif-btn">🔔 Activar recordatorio de agua</button>
   </div>
 
   <div class="entries" id="entries"></div>
@@ -436,6 +511,8 @@
   }
   var todayISO = localISODate();
   var entries = [];
+  var waterEntries = [];
+  var waterTotal = 0;
   var selectedMeal = null;
   var pendingPhoto = null; // dataURL
   var currentStream = null;
@@ -467,6 +544,38 @@
   var userRow = document.getElementById('user-row');
   var userPill = document.getElementById('user-pill');
   var switchUserBtn = document.getElementById('switch-user-btn');
+  var waterTotalEl = document.getElementById('water-total');
+  var waterLogEl = document.getElementById('water-log');
+  var waterCustomBtn = document.getElementById('water-custom-btn');
+  var waterCustomRow = document.getElementById('water-custom-row');
+  var waterCustomInput = document.getElementById('water-custom-input');
+  var waterCustomAdd = document.getElementById('water-custom-add');
+  var waterNotifBtn = document.getElementById('water-notif-btn');
+
+  // ---- OneSignal (push del recordatorio de agua) ----
+  // El SDK se carga con <script defer> en el <head>, así que puede no estar listo
+  // todavía: OneSignalDeferred encola los callbacks y los corre apenas carga.
+  function withOneSignal(fn){
+    window.OneSignalDeferred = window.OneSignalDeferred || [];
+    OneSignalDeferred.push(fn);
+  }
+  function onesignalLogin(nombre){
+    if (!nombre) return;
+    withOneSignal(function(OneSignal){ OneSignal.login(nombre); });
+  }
+  function refreshNotifBtn(){
+    withOneSignal(function(OneSignal){
+      var granted = OneSignal.Notifications.permission;
+      waterNotifBtn.textContent = granted ? '🔔 Recordatorio de agua activado' : '🔔 Activar recordatorio de agua';
+      waterNotifBtn.disabled = !!granted;
+    });
+  }
+  waterNotifBtn.addEventListener('click', function(){
+    withOneSignal(function(OneSignal){
+      OneSignal.Notifications.requestPermission().then(function(){ refreshNotifBtn(); });
+    });
+  });
+  refreshNotifBtn();
 
   // ---- ¿quién sos? (sin contraseña, se recuerda en este celular) ----
   var currentUsuario = null;
@@ -495,6 +604,7 @@
     try { localStorage.setItem('rc_usuario', nombre); } catch(e){}
     userOverlay.hidden = true;
     updateUserPill();
+    onesignalLogin(nombre);
     loadDate(viewingDate);
   }
 
@@ -544,6 +654,11 @@
       { id:'demo-1', time:'08:10', meal:'Desayuno', detail:'Café con tostadas y queso fresco', photoUrl:null },
       { id:'demo-2', time:'13:30', meal:'Almuerzo', detail:'Sándwich de milanesa (pan tostado)', photoUrl:null }
     ];
+    waterEntries = [
+      { id:'demo-w1', time:'09:10', ml:300 },
+      { id:'demo-w2', time:'11:45', ml:200 }
+    ];
+    waterTotal = 500;
   }
 
   function setStatus(msg, isError){
@@ -592,6 +707,107 @@
     countPill.textContent = fmtCount(entries.length);
     updateChipAvailability();
   }
+
+  // ============================================================
+  // 💧 Agua del día — sin objetivo fijo, solo se va sumando lo que
+  // cada uno carga. El total por día se incluye en el mail semanal.
+  // ============================================================
+  function renderWater(){
+    waterTotalEl.textContent = waterTotal + ' ml';
+    waterLogEl.innerHTML = '';
+    if (waterEntries.length === 0){
+      waterLogEl.innerHTML = '<p class="water-empty">Todavía no registraste agua hoy.</p>';
+      return;
+    }
+    waterEntries.forEach(function(w){
+      var row = document.createElement('div');
+      row.className = 'water-log-row';
+      row.innerHTML =
+        '<span class="water-log-time">' + w.time + '</span>' +
+        '<span class="water-log-ml">+' + w.ml + ' ml</span>' +
+        '<button type="button" class="water-del" aria-label="Borrar registro de agua">✕</button>';
+      row.querySelector('.water-del').addEventListener('click', function(){ removeWaterEntry(w.id); });
+      waterLogEl.appendChild(row);
+    });
+  }
+
+  function loadWaterSummary(date){
+    if (DEMO_MODE){ renderWater(); return; }
+    if (!currentUsuario) return;
+    apiGet('getWaterSummary', { date: date, usuario: currentUsuario }).then(function(res){
+      if (date !== viewingDate) return; // ya cambió de día mientras esto cargaba
+      if (res.ok){
+        waterEntries = res.entries || [];
+        waterTotal = res.total || 0;
+        renderWater();
+      }
+    }).catch(function(){ /* no bloquea el resto de la pantalla */ });
+  }
+
+  function nowTimeStr(){
+    var n = new Date();
+    return String(n.getHours()).padStart(2,'0') + ':' + String(n.getMinutes()).padStart(2,'0');
+  }
+
+  function addWaterAmount(ml){
+    ml = Number(ml);
+    if (!ml || ml <= 0) return;
+    var time = nowTimeStr();
+
+    if (DEMO_MODE){
+      waterEntries.push({ id: 'demo-w' + Date.now(), time: time, ml: ml });
+      waterEntries.sort(function(a,b){ return String(a.time).localeCompare(String(b.time)); });
+      waterTotal += ml;
+      renderWater();
+      return;
+    }
+
+    apiPost('addWater', { date: viewingDate, time: time, ml: ml, usuario: currentUsuario }).then(function(res){
+      if (res.ok){
+        waterEntries.push({ id: res.id, time: time, ml: ml });
+        waterEntries.sort(function(a,b){ return String(a.time).localeCompare(String(b.time)); });
+        waterTotal += ml;
+        renderWater();
+      } else {
+        setStatus('No se pudo registrar el agua: ' + res.error, true);
+      }
+    }).catch(function(){ setStatus('No se pudo registrar el agua (sin conexión).', true); });
+  }
+
+  function removeWaterEntry(id){
+    if (DEMO_MODE){
+      var wd = waterEntries.filter(function(x){ return x.id === id; })[0];
+      waterEntries = waterEntries.filter(function(x){ return x.id !== id; });
+      if (wd) waterTotal -= wd.ml;
+      renderWater();
+      return;
+    }
+    apiPost('deleteWater', { id: id }).then(function(res){
+      if (res.ok){
+        var w = waterEntries.filter(function(x){ return x.id === id; })[0];
+        waterEntries = waterEntries.filter(function(x){ return x.id !== id; });
+        if (w) waterTotal -= w.ml;
+        renderWater();
+      } else {
+        setStatus('No se pudo borrar el agua: ' + res.error, true);
+      }
+    }).catch(function(){ setStatus('No se pudo borrar el agua (sin conexión).', true); });
+  }
+
+  document.querySelectorAll('.water-chip[data-ml]').forEach(function(chip){
+    chip.addEventListener('click', function(){ addWaterAmount(Number(chip.dataset.ml)); });
+  });
+  waterCustomBtn.addEventListener('click', function(){
+    waterCustomRow.hidden = !waterCustomRow.hidden;
+    if (!waterCustomRow.hidden) waterCustomInput.focus();
+  });
+  waterCustomAdd.addEventListener('click', function(){
+    var v = Number(waterCustomInput.value);
+    if (!v || v <= 0) return;
+    addWaterAmount(v);
+    waterCustomInput.value = '';
+    waterCustomRow.hidden = true;
+  });
 
   // ============================================================
   // Chips: se van desactivando a medida que se cargan, y los que
@@ -658,9 +874,10 @@
   }
 
   function loadDate(date){
-    if (DEMO_MODE){ render(); return; }
+    if (DEMO_MODE){ render(); renderWater(); return; }
     if (!currentUsuario) return; // todavía no eligió quién es
     setStatus('Cargando...');
+    loadWaterSummary(date);
     apiGet('getEntries', { date: date, usuario: currentUsuario }).then(function(res){
       if (date !== viewingDate) return; // el usuario ya cambió de día mientras esto cargaba
       if (res.ok){
@@ -1024,6 +1241,7 @@
   // ---- arranque: si ya sabemos quién es, vamos directo; si no, preguntamos ----
   updateUserPill();
   if (currentUsuario){
+    onesignalLogin(currentUsuario);
     loadDate(viewingDate);
   } else {
     renderUserPicker();
