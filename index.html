@@ -262,6 +262,14 @@
   .weekly-btn:hover{ background:var(--accent-soft); }
   .weekly-btn:disabled{ opacity:0.5; cursor:not-allowed; }
 
+  .preview-btn{
+    width:100%; background:transparent; color:var(--ink-soft); border:1px dashed var(--line);
+    border-radius:13px; padding:9px; font-size:0.82rem; font-weight:600; font-family:'Work Sans', sans-serif;
+    cursor:pointer; margin-top:6px;
+  }
+  .preview-btn:hover{ background:var(--accent-soft); color:var(--ink); }
+  .preview-btn:disabled{ opacity:0.5; cursor:not-allowed; }
+
   /* ---- Modal ---- */
   .modal-overlay{
     position:fixed; inset:0; background:rgba(14,20,16,0.5); display:flex; align-items:center;
@@ -271,6 +279,12 @@
     background:var(--surface); border-radius:18px; padding:24px; max-width:360px; width:100%;
     text-align:center; box-shadow:var(--shadow);
   }
+  /* Variante ancha y con scroll para la vista previa del mail semanal (tabla + fotos) */
+  .modal.modal-preview{
+    max-width:520px; text-align:left; max-height:85vh; overflow-y:auto; -webkit-overflow-scrolling:touch;
+  }
+  .modal.modal-preview h2{ text-align:center; }
+  .modal.modal-preview .preview-body{ margin-bottom:18px; }
   .modal .icon{ font-size:2rem; margin-bottom:8px; }
   .modal h2{ font-family:'Sora', sans-serif; font-size:1.15rem; margin:0 0 6px 0; }
   .modal p{ color:var(--ink-soft); font-size:0.88rem; line-height:1.5; margin:0 0 18px 0; }
@@ -445,6 +459,7 @@
   <div class="footer-inner">
     <button class="finish-btn" id="finish-day-btn">Finalizar carga del día</button>
     <button class="weekly-btn" id="finish-week-btn">Finalizar carga semanal (enviar mail)</button>
+    <button class="preview-btn" id="preview-week-btn">👀 Ver lo pendiente (sin enviar)</button>
   </div>
 </div>
 
@@ -1234,9 +1249,58 @@
     }).catch(function(){ failure('Sin conexión con el servidor.'); });
   }
 
-  function closeModal(){ overlay.hidden = true; }
+  // ============================================================
+  // Ver lo pendiente — arma el mismo HTML que mandaría "Finalizar carga
+  // semanal", pero solo para mirarlo en este popup: no manda ningún mail
+  // ni marca nada como enviado. Así se puede revisar en cualquier momento
+  // (sin esperar al cierre de la semana) que horarios, fotos y demás estén
+  // bien cargados.
+  // ============================================================
+  function showPreviewPendiente(){
+    modalContent.className = 'modal modal-preview';
+    modalContent.innerHTML = '<div class="spinner" role="status" aria-label="Cargando"></div><h2>Revisando lo pendiente...</h2><p style="text-align:center;">Un momento.</p>';
+    overlay.hidden = false;
+
+    function renderPreview(html, count){
+      modalContent.innerHTML =
+        '<h2>👀 Lo pendiente de ' + currentUsuario + '</h2>' +
+        '<div class="preview-body">' + html + '</div>' +
+        '<div class="modal-actions"><button type="button" class="confirm" id="close-preview">Cerrar</button></div>';
+      document.getElementById('close-preview').addEventListener('click', closeModal);
+    }
+    function failPreview(msg){
+      modalContent.innerHTML =
+        '<div class="icon">⚠️</div><h2>No se pudo revisar</h2>' +
+        '<p>' + msg + '</p>' +
+        '<div class="modal-actions"><button type="button" class="confirm" id="close-preview-fail">Cerrar</button></div>';
+      document.getElementById('close-preview-fail').addEventListener('click', closeModal);
+    }
+
+    if (DEMO_MODE){
+      setTimeout(function(){
+        var demoHtml =
+          '<h3 style="color:#2F7A5B;margin:16px 0 4px 0;">Lunes 1 de diciembre de 2026</h3>' +
+          '<table style="width:100%;border-collapse:collapse;">' +
+          '<tr><td style="padding:10px 0;border-bottom:1px solid #DEE6DF;"><span style="font-family:monospace;color:#5C6E62;">09:10</span> — <strong>☕ Desayuno</strong><br><span style="color:#3a4a3f;">Café con leche y tostadas</span></td></tr>' +
+          '</table>' +
+          '<p style="text-align:right;color:#3A7CC6;font-size:13px;margin:4px 0 0 0;">💧 Agua: <strong>500 ml</strong></p>';
+        renderPreview(demoHtml, 2);
+      }, 600);
+      return;
+    }
+    apiGet('previewCargaSemanal', { usuario: currentUsuario }).then(function(res){
+      if (res.ok){
+        renderPreview(res.html, res.count);
+      } else {
+        failPreview(res.error || 'Error desconocido.');
+      }
+    }).catch(function(){ failPreview('Sin conexión con el servidor.'); });
+  }
+
+  function closeModal(){ overlay.hidden = true; modalContent.className = 'modal'; }
   document.getElementById('finish-day-btn').addEventListener('click', showDayConfirm);
   document.getElementById('finish-week-btn').addEventListener('click', showWeekConfirm);
+  document.getElementById('preview-week-btn').addEventListener('click', showPreviewPendiente);
 
   // ---- arranque: si ya sabemos quién es, vamos directo; si no, preguntamos ----
   updateUserPill();
